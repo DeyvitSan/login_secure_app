@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "263635469356",
+    "project_id": "moniguard-wipe",
+    "storage_bucket": "moniguard-wipe.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:263635469356:android:c8d1fa173c13b4e7ee7d89",
+        "android_client_info": {
+          "package_name": "com.deyvieat.login"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDqoQnlPmGMKDI4Vopxss10_lHL_2M1XWI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

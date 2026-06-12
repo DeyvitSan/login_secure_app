@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../services/fake_gps_detector.dart';
+import '../services/auth_service.dart';
+import 'home_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -15,6 +18,10 @@ class _LoginScreenState extends State<LoginScreen>
   bool _obscurePassword = true;
   bool _isLoading = false;
 
+  //estado para la verificación GPS
+  bool _checkingGps = true;
+  bool _fakeGpsDetected = false;
+
   late AnimationController _animController;
   late Animation<double> _fadeIn;
   late Animation<Offset> _slideUp;
@@ -23,6 +30,18 @@ class _LoginScreenState extends State<LoginScreen>
   void initState() {
     super.initState();
     _setupAnimations();
+    _checkFakeGps(); //nuevo
+  }
+
+  //verificación de Fake GPS
+  Future<void> _checkFakeGps() async {
+    final detected = await FakeGpsDetector.isFakeGpsDetected();
+    if (mounted) {
+      setState(() {
+        _fakeGpsDetected = detected;
+        _checkingGps = false;
+      });
+    }
   }
 
   void _setupAnimations() {
@@ -48,9 +67,19 @@ class _LoginScreenState extends State<LoginScreen>
 
   Future<void> _handleLogin() async {
     setState(() => _isLoading = true);
+
+    // 1. Simulamos el tiempo de espera del backend (tu código original)
     await Future.delayed(const Duration(seconds: 2));
     if (!mounted) return;
     setState(() => _isLoading = false);
+
+    // 2. Guardamos la sesión y configuramos el timer (Código de Claude)
+    await AuthService.saveSession(
+      token: 'token_de_prueba_${DateTime.now().millisecondsSinceEpoch}',
+      inactivityMinutes: 5, // Ponle 1 o 2 minutos si quieres probar que te bote rápido
+    );
+
+    // 3. Mostramos tu SnackBar bonito
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: const Text('✅ Credenciales verificadas'),
@@ -59,11 +88,115 @@ class _LoginScreenState extends State<LoginScreen>
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
+
+    // 4. Navegamos a la pantalla principal
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => const HomeScreen()),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light);
+
+    // Verificando GPS → spinner
+    if (_checkingGps) return _buildLoadingScreen();
+
+    // Fake GPS detectado → pantalla de bloqueo
+    if (_fakeGpsDetected) return _buildBlockedScreen();
+
+    // 3️⃣ Todo OK → login normal
+    return _buildLogin();
+  }
+
+  Widget _buildLoadingScreen() {
+    return const Scaffold(
+      backgroundColor: Color(0xFF0D1B2A),
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircularProgressIndicator(color: Color(0xFF00C896)),
+            SizedBox(height: 20),
+            Text(
+              'Verificando seguridad del dispositivo...',
+              style: TextStyle(color: Colors.white54, fontSize: 14),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  //Pantalla bloqueada por Fake GPS
+  Widget _buildBlockedScreen() {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0D1B2A),
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 90,
+                  height: 90,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.redAccent.withOpacity(0.15),
+                    border: Border.all(color: Colors.redAccent.withOpacity(0.4)),
+                  ),
+                  child: const Icon(Icons.gps_off_rounded,
+                      size: 44, color: Colors.redAccent),
+                ),
+                const SizedBox(height: 28),
+                const Text(
+                  'Acceso Bloqueado',
+                  style: TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Se detectó una aplicación de GPS simulado activa en este dispositivo.\n\n'
+                      'Por seguridad, la aplicación no puede ejecutarse bajo estas condiciones.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white.withOpacity(0.55),
+                    fontSize: 14,
+                    height: 1.6,
+                  ),
+                ),
+                const SizedBox(height: 36),
+                OutlinedButton.icon(
+                  onPressed: () => SystemNavigator.pop(),
+                  icon: const Icon(Icons.close_rounded, color: Colors.redAccent),
+                  label: const Text(
+                    'Cerrar aplicación',
+                    style: TextStyle(color: Colors.redAccent),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Colors.redAccent),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 28, vertical: 14),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  //Login normal
+  Widget _buildLogin() {
     return Scaffold(
       backgroundColor: const Color(0xFF0D1B2A),
       body: SafeArea(
@@ -113,7 +246,8 @@ class _LoginScreenState extends State<LoginScreen>
               ),
             ],
           ),
-          child: const Icon(Icons.lock_outline_rounded, size: 40, color: Colors.white),
+          child: const Icon(Icons.lock_outline_rounded,
+              size: 40, color: Colors.white),
         ),
         const SizedBox(height: 20),
         const Text(
@@ -128,7 +262,8 @@ class _LoginScreenState extends State<LoginScreen>
         const SizedBox(height: 6),
         Text(
           'Ingresa tus credenciales para continuar',
-          style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 14),
+          style:
+          TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 14),
         ),
       ],
     );
@@ -170,11 +305,14 @@ class _LoginScreenState extends State<LoginScreen>
             obscure: _obscurePassword,
             suffixIcon: IconButton(
               icon: Icon(
-                _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                _obscurePassword
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
                 color: Colors.white38,
                 size: 20,
               ),
-              onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+              onPressed: () =>
+                  setState(() => _obscurePassword = !_obscurePassword),
             ),
           ),
           const SizedBox(height: 28),
@@ -212,14 +350,16 @@ class _LoginScreenState extends State<LoginScreen>
         suffixIcon: suffixIcon,
         filled: true,
         fillColor: Colors.white.withOpacity(0.06),
-        contentPadding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+        contentPadding:
+        const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFF00C896), width: 1.5),
+          borderSide:
+          const BorderSide(color: Color(0xFF00C896), width: 1.5),
         ),
       ),
     );
@@ -247,38 +387,52 @@ class _LoginScreenState extends State<LoginScreen>
         style: ElevatedButton.styleFrom(
           backgroundColor: Colors.transparent,
           shadowColor: Colors.transparent,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14)),
         ),
         child: _isLoading
             ? const SizedBox(
           width: 22,
           height: 22,
-          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+          child: CircularProgressIndicator(
+              color: Colors.white, strokeWidth: 2.5),
         )
             : const Text(
           'Iniciar sesión',
-          style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
+          style: TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.w600),
         ),
       ),
     );
   }
 
+  //overflow arreglado con Flexible
   Widget _buildSecurityBadge() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
         color: const Color(0xFF00C896).withOpacity(0.10),
         borderRadius: BorderRadius.circular(30),
-        border: Border.all(color: const Color(0xFF00C896).withOpacity(0.25)),
+        border:
+        Border.all(color: const Color(0xFF00C896).withOpacity(0.25)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: const [
           Icon(Icons.security_rounded, size: 16, color: Color(0xFF00C896)),
           SizedBox(width: 8),
-          Text(
-            'FLAG_SECURE activo · Capturas bloqueadas',
-            style: TextStyle(color: Color(0xFF00C896), fontSize: 12, fontWeight: FontWeight.w500),
+          Flexible(
+            child: Text(
+              'FLAG_SECURE activo · Capturas bloqueadas',
+              style: TextStyle(
+                color: Color(0xFF00C896),
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ],
       ),
