@@ -4,60 +4,90 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'firebase_options.dart';
 
-// Asegúrate de que las rutas a tus carpetas sean correctas
 import 'screens/login_screen.dart';
 import 'screens/wipe_demo_screen.dart';
+import 'screens/pinning_demo_screen.dart';
 import 'services/auth_service.dart';
 import 'services/secure_storage_service.dart';
+import 'services/fcm_topic_service.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
-// ── 1. Handlers de Firebase (Deben ir afuera de cualquier clase) ──
+// ── 1. Handler de background (fuera de cualquier clase) ──
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
-  _processWipePayload(message);
-}
 
-void _processWipePayload(RemoteMessage message) {
   final action = message.data['action'];
+  debugPrint('[FCM-BG] action recibido: $action');
+
   if (action == 'WIPE_REMOTE') {
-    SecureStorageService.wipeAll();
-    // En background no se puede tocar UI; el deleteAll basta.
+    // ⬇️ FIX: ahora sí esperamos a que termine el borrado
+    await SecureStorageService.wipeAll();
+    debugPrint('[FCM-BG] Wipe remoto ejecutado correctamente.');
   }
 }
 
-// ── 2. Función Main (Fusionada con async y Firebase) ──
+// ── 2. Main ──
 Future<void> main() async {
-  // Obligatorio cuando el main es async (para Firebase)
   WidgetsFlutterBinding.ensureInitialized();
+
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  // Configurar el listener para segundo plano (app cerrada o minimizada)
   FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
-  // Obtener Token único del dispositivo (este es el que usarás para mandarte la notificación)
-  final token = await FirebaseMessaging.instance.getToken();
-  debugPrint('FCM Token (Cópialo para probar): $token');
+  // ⬇️ FIX: todo el bloque de FCM protegido para que nunca tumbe el arranque
+  try {
+    final settings = await FirebaseMessaging.instance.requestPermission(
+      alert: true,
+      badge: true,
+      sound: true,
+    );
+    debugPrint('[FCM] Permiso: ${settings.authorizationStatus}');
 
-  // Configurar el listener para primer plano (app abierta)
+    // Canal global: todos los dispositivos (wipe masivo de emergencia)
+    await FcmTopicService.suscribirGlobal();
+
+    // Canal individual: solo si ya hay sesión guardada
+    await FcmTopicService.restaurarSuscripcion();
+
+    // El token ya no se necesita para operar, solo queda como
+    // referencia de diagnóstico.
+    final token = await FirebaseMessaging.instance.getToken();
+    debugPrint('[FCM] Token (solo diagnóstico): $token');
+  } catch (e) {
+    debugPrint('[FCM] Error al inicializar messaging: $e');
+  } catch (e) {
+    debugPrint('[FCM] Error al inicializar messaging: $e');
+  }
+
+  // Foreground
   FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
     final action = message.data['action'];
+    debugPrint('[FCM-FG] action recibido: $action');
+
     if (action == 'WIPE_REMOTE') {
       await SecureStorageService.wipeAll();
-      // Si la pantalla de demo está montada, refresca la UI al instante
       WipeDemoScreenState.instance?.refreshFromWipe();
+      debugPrint('[FCM-FG] Wipe remoto ejecutado correctamente.');
+    }
+  });
+
+  // Cuando el usuario toca la notificación y la app estaba cerrada
+  FirebaseMessaging.instance.getInitialMessage().then((message) async {
+    if (message?.data['action'] == 'WIPE_REMOTE') {
+      await SecureStorageService.wipeAll();
     }
   });
 
   runApp(const MyApp());
 }
 
-// ── 3. Estructura de tu App (Mantiene tu Wrapper) ──
+// ── 3. App ──
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
@@ -68,16 +98,49 @@ class MyApp extends StatelessWidget {
         title: 'App Segura / MoniGuard',
         debugShowCheckedModeBanner: false,
         navigatorKey: navigatorKey,
-        // OJO AQUÍ: Temporalmente ponemos la pantalla de WipeDemoScreen como inicial
-        // para que le muestres la práctica al profe rápido.
-        // Luego la regresas a const LoginScreen().
-        home: const WipeDemoScreen(),
+        home: const LoginScreen(),
+        routes: {
+          '/wipe': (_) => const WipeDemoScreen(),
+          '/pinning': (_) => const PinningDemoScreen(),
+          '/login': (_) => const LoginScreen(),
+        },
       ),
     );
   }
 }
 
-// ── 4. Tu Widget de Inactividad Intacto ──
+// ── 4. Hub para navegar entre las prácticas ──
+class SecurityHubScreen extends StatelessWidget {
+  const SecurityHubScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Prácticas de Seguridad')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _tile(context, Icons.delete_forever, 'Wipe Remoto (FCM)', '/wipe'),
+          _tile(context, Icons.verified_user, 'HTTPS Pinning (C3)', '/pinning'),
+          _tile(context, Icons.login, 'Login', '/login'),
+        ],
+      ),
+    );
+  }
+
+  Widget _tile(BuildContext ctx, IconData icon, String title, String route) {
+    return Card(
+      child: ListTile(
+        leading: Icon(icon),
+        title: Text(title),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.pushNamed(ctx, route),
+      ),
+    );
+  }
+}
+
+// ── 5. Inactividad (intacto) ──
 class InactivityWrapper extends StatefulWidget {
   final Widget child;
   const InactivityWrapper({super.key, required this.child});
@@ -88,7 +151,7 @@ class InactivityWrapper extends StatefulWidget {
 
 class _InactivityWrapperState extends State<InactivityWrapper> {
   Timer? _inactivityTimer;
-  Duration _inactivityDuration = const Duration(seconds: 30);
+  Duration _inactivityDuration = const Duration(seconds: 60);
 
   @override
   void initState() {
@@ -98,10 +161,10 @@ class _InactivityWrapperState extends State<InactivityWrapper> {
 
   Future<void> _loadInactivityDuration() async {
     final minutes = await AuthService.getInactivityMinutes();
+    if (!mounted) return;
     setState(() {
       _inactivityDuration = Duration(minutes: minutes);
-      // ⬇️ Sobrescribimos a 30s para pruebas rápidas
-      _inactivityDuration = const Duration(seconds: 30);
+      _inactivityDuration = const Duration(seconds: 30); // pruebas
     });
     final loggedIn = await AuthService.isLoggedIn();
     if (loggedIn) _resetTimer();

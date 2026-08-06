@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../main.dart';
 import '../services/fake_gps_detector.dart';
 import '../services/auth_service.dart';
+import '../services/fcm_topic_service.dart';
 import 'home_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -68,31 +70,58 @@ class _LoginScreenState extends State<LoginScreen>
   Future<void> _handleLogin() async {
     setState(() => _isLoading = true);
 
-    // 1. Simulamos el tiempo de espera del backend (tu código original)
+    // 1. Simulamos el tiempo de espera del backend
     await Future.delayed(const Duration(seconds: 2));
     if (!mounted) return;
     setState(() => _isLoading = false);
 
-    // 2. Guardamos la sesión y configuramos el timer (Código de Claude)
+    // 2. El identificador del usuario sale del formulario, no está fijo.
+    //    Así cada cuenta se suscribe a su propio canal de wipe remoto.
+    final String userId = _userController.text.trim();
+
+    if (userId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Ingresa un usuario válido'),
+          backgroundColor: Colors.redAccent,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    // Login simulado: generamos un token local en lugar de recibirlo
+    // de un backend real.
+    final String tokenRecibido =
+        'sim_${DateTime.now().millisecondsSinceEpoch}';
+
     await AuthService.saveSession(
-      token: 'token_de_prueba_${DateTime.now().millisecondsSinceEpoch}',
-      inactivityMinutes: 5, // Ponle 1 o 2 minutos si quieres probar que te bote rápido
+      token: tokenRecibido,
+      userId: userId,
     );
 
-    // 3. Mostramos tu SnackBar bonito
+    // 3. Suscripción al topic individual de este usuario.
+    await FcmTopicService.suscribirUsuario(userId);
+
+    if (!mounted) return;
+
+    // 4. SnackBar mostrando a qué canal quedó suscrito (útil para la demo)
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: const Text('✅ Credenciales verificadas'),
+        content: Text(
+          '✅ Sesión iniciada\nTopic: ${FcmTopicService.topicParaUsuario(userId)}',
+        ),
         backgroundColor: const Color(0xFF00C896),
         behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 4),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
 
-    // 4. Navegamos a la pantalla principal
+    // 5. Navegamos a la pantalla principal
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(builder: (_) => const HomeScreen()),
+      MaterialPageRoute(builder: (_) => const SecurityHubScreen()),
     );
   }
 

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!--
+      debug-overrides SOLO aplica en builds debuggables.
+      En release Android lo ignora por completo, así que la app publicada
+      nunca confía en CAs instaladas por el usuario.
+      Esto nos permite demostrar el ataque MitM en desarrollo de forma
+      controlada, sin debilitar la app en producción.
+    -->
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </debug-overrides>
+
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

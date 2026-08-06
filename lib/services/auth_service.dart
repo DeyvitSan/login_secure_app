@@ -6,6 +6,8 @@ class AuthService {
   // Keys
   static const _keyToken = 'session_token';
   static const _keyInactivityMinutes = 'inactivity_minutes';
+  static const _keyUserId = 'user_id';           // ⬅️ NUEVO
+  static const _keyTopicActual = 'fcm_topic';    // ⬅️ NUEVO
 
   // Defaults
   static const int defaultInactivityMinutes = 5;
@@ -13,6 +15,7 @@ class AuthService {
   //Guardar sesión
   static Future<void> saveSession({
     required String token,
+    required String userId,
     int inactivityMinutes = defaultInactivityMinutes,
   }) async {
     await Future.wait([
@@ -26,6 +29,18 @@ class AuthService {
   static Future<String?> getToken() async {
     return await _storage.read(key: _keyToken);
   }
+
+  static Future<String?> getUserId() async {
+    return await _storage.read(key: _keyUserId);
+  }
+
+  // ⬇️ NUEVO: guardamos el topic para poder desuscribirnos después
+  static Future<void> saveTopicActual(String topic) =>
+      _storage.write(key: _keyTopicActual, value: topic);
+
+  // ⬇️ NUEVO
+  static Future<String?> getTopicActual() =>
+      _storage.read(key: _keyTopicActual);
 
   //Leer tiempo de inactividad
   static Future<int> getInactivityMinutes() async {

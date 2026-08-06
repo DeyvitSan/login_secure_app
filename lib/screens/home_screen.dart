@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
+import '../services/fcm_topic_service.dart';
 import 'login_screen.dart';
 import '../services/auth_service.dart';
-import '../main.dart'; // OJO: Asegúrate de que apunte a donde Claude puso tu navigatorKey
+import '../main.dart';
+import '../services/fcm_topic_service.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
   // El método de logout manual que te dio Claude
   Future<void> _logout() async {
+    await FcmTopicService.desuscribirUsuario();  // ⬅️ ANTES
     await AuthService.logout();
 
-    // Usamos el navigatorKey global para regresar al login desde donde estemos
     navigatorKey.currentState?.pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
           (route) => false,
